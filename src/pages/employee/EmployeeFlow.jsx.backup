@@ -1,0 +1,288 @@
+import React, { useState, useEffect } from 'react';
+import { dataService } from '../../db/services';
+import { Card } from '../../components/Card';
+import { Button } from '../../components/Button';
+import { Input, Select } from '../../components/Input';
+import { ChevronRight, ChevronLeft, Camera, Save, AlertTriangle } from 'lucide-react';
+
+export const EmployeeFlow = () => {
+    const [step, setStep] = useState(1);
+    const [selections, setSelections] = useState({
+        area: null,
+        farm: null,
+        site: null
+    });
+    const [formData, setFormData] = useState({
+        activeHives: '',
+        sites: '', // Wait, "Sites" is a field in the form? Or is it the selected site? The prompt says "A tatal active hives B Sites c Catching boxes...".
+        // Ah, the prompt says "last screen... capture data...".
+        // The fields listed in the prompt image/text are:
+        // Site (picklist 1-60), Picklist Number, Active hives, Supers, Hives without super, Supers harvested, Catching boxes, Number (default 0), Open stands, Available for pollination, Pallet, Metal, Metal stand long, Other.
+        // And "Photo".
+        // Also "Max hives" check.
+
+        // Let's map the fields from the image/text:
+        siteNumber: '', // "Site" picklist 1-60
+        activeHives: '',
+        supers: '',
+        hivesWithoutSuper: '',
+        supersHarvested: '',
+        catchingBoxes: '',
+        openStands: '', // Calculated? Prompt says "Calculated open stands available for hives. Maximum hives - Active hives - Catching boxes = Open stands."
+        availablePollination: '',
+        pallet: '',
+        metalStand: '',
+        metalStandLong: '',
+        other: '',
+        comments: ''
+    });
+
+    const [areas, setAreas] = useState([]);
+    const [farms, setFarms] = useState([]);
+    const [sites, setSites] = useState([]); // Maybe sites are pre-defined or just numbers? Prompt says "sites ( this should be a picklist 1-60 number dropdown maybe"
+    // But also "Admin should capture a area farm and site info".
+    // If sites are just numbers 1-60, we can generate them.
+    // But if they are specific entities, we fetch them.
+    // Let's assume for now they are just numbers 1-60 as per prompt "picklist 1-60 number dropdown maybe".
+    // BUT, the prompt also says "The specific site selected on the farm e.g. nr 1 of 10".
+    // And "Worker select site to enter data".
+    // So maybe we just generate 1-60.
+
+    const [loading, setLoading] = useState(true);
+
+    useEffect(() => {
+        loadAreas();
+    }, []);
+
+    const loadAreas = async () => {
+        const data = await dataService.getAreas();
+        setAreas(data);
+        setLoading(false);
+    };
+
+    const handleAreaSelect = async (areaId) => {
+        const area = areas.find(a => a.id === Number(areaId));
+        setSelections(prev => ({ ...prev, area }));
+
+        // Load farms for this area
+        const farmsData = await dataService.getFarms(areaId);
+        setFarms(farmsData);
+        setStep(2);
+    };
+
+    const handleFarmSelect = async (farmId) => {
+        const farm = farms.find(f => f.id === Number(farmId));
+        setSelections(prev => ({ ...prev, farm }));
+        setStep(3);
+    };
+
+    const handleSiteSelect = (siteNumber) => {
+        setSelections(prev => ({ ...prev, site: siteNumber }));
+        setFormData(prev => ({ ...prev, siteNumber }));
+        setStep(4);
+    };
+
+    const handleBack = () => {
+        setStep(prev => prev - 1);
+    };
+
+    const handleSubmit = async (e) => {
+        e.preventDefault();
+
+        // Max Hives Check
+        const maxHives = selections.farm.maxHives || 0;
+        return (
+            <div style={{ maxWidth: '600px', margin: '0 auto' }}>
+                {/* Progress Header */}
+                <div style={{ marginBottom: '1.5rem', display: 'flex', alignItems: 'center', fontSize: '0.875rem', color: 'var(--color-text-muted)' }}>
+                    <span style={{ fontWeight: step === 1 ? 'bold' : 'normal', color: step === 1 ? 'var(--color-primary)' : 'inherit' }}>Area</span>
+                    <ChevronRight size={16} />
+                    <span style={{ fontWeight: step === 2 ? 'bold' : 'normal', color: step === 2 ? 'var(--color-primary)' : 'inherit' }}>Farm</span>
+                    <ChevronRight size={16} />
+                    <span style={{ fontWeight: step === 3 ? 'bold' : 'normal', color: step === 3 ? 'var(--color-primary)' : 'inherit' }}>Site</span>
+                    <ChevronRight size={16} />
+                    <span style={{ fontWeight: step === 4 ? 'bold' : 'normal', color: step === 4 ? 'var(--color-primary)' : 'inherit' }}>Capture</span>
+                </div>
+
+                {step > 1 && (
+                    <Button variant="secondary" onClick={handleBack} style={{ marginBottom: '1rem' }}>
+                        <ChevronLeft size={16} style={{ marginRight: '0.5rem' }} />
+                        Back
+                    </Button>
+                )}
+
+                {step === 1 && (
+                    <div>
+                        <h2 style={{ fontSize: '1.5rem', fontWeight: 'bold', marginBottom: '1rem' }}>Select Area</h2>
+                        <div style={{ display: 'grid', gap: '1rem' }}>
+                            {areas.map(area => (
+                                <Card
+                                    key={area.id}
+                                    onClick={() => handleAreaSelect(area.id)}
+                                    style={{ cursor: 'pointer', padding: '1.5rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}
+                                >
+                                    <span style={{ fontSize: '1.125rem', fontWeight: '500' }}>{area.name}</span>
+                                    <ChevronRight size={20} color="var(--color-text-muted)" />
+                                </Card>
+                            ))}
+                        </div>
+                    </div>
+                )}
+
+                {step === 2 && (
+                    <div>
+                        <h2 style={{ fontSize: '1.5rem', fontWeight: 'bold', marginBottom: '1rem' }}>Select Farm</h2>
+                        <p style={{ marginBottom: '1rem', color: 'var(--color-text-muted)' }}>Area: {selections.area.name}</p>
+                        <div style={{ display: 'grid', gap: '1rem' }}>
+                            {farms.map(farm => (
+                                <Card
+                                    key={farm.id}
+                                    onClick={() => handleFarmSelect(farm.id)}
+                                    style={{ cursor: 'pointer', padding: '1.5rem' }}
+                                >
+                                    <div style={{ fontSize: '1.125rem', fontWeight: '500' }}>{farm.name}</div>
+                                    {farm.specialInstructions && (
+                                        <div style={{ fontSize: '0.875rem', color: 'var(--color-primary)', marginTop: '0.5rem' }}>
+                                            ⚠ {farm.specialInstructions}
+                                        </div>
+                                    )}
+                                </Card>
+                            ))}
+                            {farms.length === 0 && <p>No farms found in this area.</p>}
+                        </div>
+                    </div>
+                )}
+
+                {step === 3 && (
+                    <div>
+                        <h2 style={{ fontSize: '1.5rem', fontWeight: 'bold', marginBottom: '1rem' }}>Select Site</h2>
+                        <p style={{ marginBottom: '1rem', color: 'var(--color-text-muted)' }}>Farm: {selections.farm.name}</p>
+                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(80px, 1fr))', gap: '0.5rem' }}>
+                            {Array.from({ length: 60 }, (_, i) => i + 1).map(num => (
+                                <button
+                                    key={num}
+                                    onClick={() => handleSiteSelect(num)}
+                                    style={{
+                                        padding: '1rem',
+                                        border: '1px solid #E5E7EB',
+                                        borderRadius: '0.5rem',
+                                        backgroundColor: 'white',
+                                        cursor: 'pointer',
+                                        fontSize: '1.125rem',
+                                        fontWeight: '500'
+                                    }}
+                                >
+                                    {num}
+                                </button>
+                            ))}
+                        </div>
+                    </div>
+                )}
+
+                {step === 4 && (
+                    <div>
+                        <h2 style={{ fontSize: '1.5rem', fontWeight: 'bold', marginBottom: '1rem' }}>Capture Data</h2>
+                        <div style={{ marginBottom: '1.5rem', padding: '1rem', backgroundColor: '#FFFBEB', borderRadius: '0.5rem' }}>
+                            <div style={{ fontWeight: 'bold' }}>{selections.farm.name} - Site {selections.site}</div>
+                            <div style={{ fontSize: '0.875rem' }}>Max Hives: {selections.farm.maxHives}</div>
+                        </div>
+
+                        <form onSubmit={handleSubmit}>
+                            <Card>
+                                <div style={{ display: 'grid', gap: '1rem' }}>
+                                    <Input
+                                        label="Active Hives"
+                                        type="number"
+                                        min="0"
+                                        value={formData.activeHives}
+                                        onChange={(e) => setFormData({ ...formData, activeHives: e.target.value })}
+                                        required
+                                    />
+                                    <Input
+                                        label="Supers"
+                                        type="number"
+                                        min="0"
+                                        value={formData.supers}
+                                        onChange={(e) => setFormData({ ...formData, supers: e.target.value })}
+                                    />
+                                    <Input
+                                        label="Hives without Supers"
+                                        type="number"
+                                        value={formData.hivesWithoutSuper}
+                                        onChange={(e) => setFormData({ ...formData, hivesWithoutSuper: e.target.value })}
+                                    />
+                                    <Input
+                                        label="Supers Harvested"
+                                        type="number"
+                                        value={formData.supersHarvested}
+                                        onChange={(e) => setFormData({ ...formData, supersHarvested: e.target.value })}
+                                    />
+                                    <Input
+                                        label="Catching Boxes"
+                                        type="number"
+                                        min="0"
+                                        value={formData.catchingBoxes}
+                                        onChange={(e) => setFormData({ ...formData, catchingBoxes: e.target.value })}
+                                    />
+                                    <Input
+                                        label="Available for Pollination"
+                                        type="number"
+                                        value={formData.availablePollination}
+                                        onChange={(e) => setFormData({ ...formData, availablePollination: e.target.value })}
+                                    />
+
+                                    <div style={{ borderTop: '1px solid #E5E7EB', margin: '1rem 0' }} />
+                                    <h3 style={{ fontSize: '1rem', fontWeight: 'bold', marginBottom: '0.5rem' }}>Equipment</h3>
+
+                                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
+                                        <Input
+                                            label="Pallet"
+                                            type="number"
+                                            value={formData.pallet}
+                                            onChange={(e) => setFormData({ ...formData, pallet: e.target.value })}
+                                        />
+                                        <Input
+                                            label="Metal Stand"
+                                            type="number"
+                                            value={formData.metalStand}
+                                            onChange={(e) => setFormData({ ...formData, metalStand: e.target.value })}
+                                        />
+                                        <Input
+                                            label="Metal Stand Long"
+                                            type="number"
+                                            value={formData.metalStandLong}
+                                            onChange={(e) => setFormData({ ...formData, metalStandLong: e.target.value })}
+                                        />
+                                        <Input
+                                            label="Other"
+                                            type="number"
+                                            value={formData.other}
+                                            onChange={(e) => setFormData({ ...formData, other: e.target.value })}
+                                        />
+                                    </div>
+
+                                    <div style={{ borderTop: '1px solid #E5E7EB', margin: '1rem 0' }} />
+
+                                    <Button type="button" variant="secondary" fullWidth>
+                                        <Camera size={18} style={{ marginRight: '0.5rem' }} />
+                                        Take Photo
+                                    </Button>
+
+                                    <Input
+                                        label="Comments"
+                                        value={formData.comments}
+                                        onChange={(e) => setFormData({ ...formData, comments: e.target.value })}
+                                    />
+                                </div>
+                            </Card>
+
+                            <Button type="submit" fullWidth size="large" style={{ marginTop: '1rem', padding: '1rem' }}>
+                                <Save size={20} style={{ marginRight: '0.5rem' }} />
+                                Save Record
+                            </Button>
+                        </form>
+                    </div>
+                )}
+            </div>
+        );
+    };
